@@ -28,6 +28,8 @@ The plugin adds one MCP server, `knowra`, with three tools:
 | `mcp__knowra__get_scout` | Read the Scout report for a paper from the search results | Yes |
 | `mcp__knowra__get_usage` | Check your Scout allowance and reset time | Yes |
 
+See [Knowra MCP on Glama](https://glama.ai/mcp/connectors/app.knowra/knowra) for the server status and tool ratings.
+
 Try: *"Find papers on memory for LLM agents from the past week, shortlist the relevant ones and read their Scout reports."*
 
 ## Connect your Knowra account
