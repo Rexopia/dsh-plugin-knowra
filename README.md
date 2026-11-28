@@ -4,7 +4,7 @@
 
 [![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/rexopia/dsh-plugin-knowra)
 
-[Knowra](https://knowra.app/mcp) for [DeepSeek Harness](https://www.deepseek.com/harness/): let your agent search arXiv papers by topic, author or exact dates, and read **Scout** reports that lay out each paper's methods, evidence and limitations, so you can decide which papers deserve a close read.
+[Knowra](https://knowra.app/) for [DeepSeek Harness](https://www.deepseek.com/harness/): let your agent search arXiv papers by topic, author or exact dates, and read **Scout** reports that lay out each paper's methods, evidence and limitations, so you can decide which papers deserve a close read.
 
 中文说明见[下方](#中文)。
 
@@ -75,6 +75,7 @@ For a local Web profile, install the resulting tarball with `dsh plugin --profil
 
 ## Contact
 
+- Website: [knowra.app](https://knowra.app/)
 - Email: support@knowra.app
 - X: [@knowra_app](https://x.com/knowra_app)
 - Xiaohongshu (小红书): [Knowra](https://xhslink.cn/o/3hsTWQKz9pf), ID `knowra_app`
@@ -98,4 +99,4 @@ For a local Web profile, install the resulting tarball with `dsh plugin --profil
 
 **0.2.5 授权修复**：发现请求失败后可正常重试；再次连接时会自动修复旧版缓存的错误授权服务器地址。升级后重新点击「连接 Knowra」即可，无需手动删除凭据文件。
 
-**联系我们**：support@knowra.app · X [@knowra_app](https://x.com/knowra_app) · 小红书 [Knowra](https://xhslink.cn/o/3hsTWQKz9pf)（小红书号 knowra_app） · [GitHub Issues](https://github.com/Rexopia/dsh-plugin-knowra/issues)
+**联系我们**：官网 [knowra.app](https://knowra.app/) · support@knowra.app · X [@knowra_app](https://x.com/knowra_app) · 小红书 [Knowra](https://xhslink.cn/o/3hsTWQKz9pf)（小红书号 knowra_app） · [GitHub Issues](https://github.com/Rexopia/dsh-plugin-knowra/issues)
