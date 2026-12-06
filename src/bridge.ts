@@ -6,6 +6,17 @@ import { createMcpToolDefinition } from '@deepseek-ai/dsh-mcp-client'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 import { KnowraOAuth, LoginRequired, MCP_URL, PLUGIN_VERSION, ReauthorizationRequired } from './oauth.ts'
 
+export interface BridgeRetryOptions {
+  baseDelayMs?: number
+  maxDelayMs?: number
+  stableConnectionMs?: number
+  jitterRatio?: number
+  random?: () => number
+  now?: () => number
+  setTimer?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>
+  clearTimer?: (timer: ReturnType<typeof setTimeout>) => void
+}
+
 /** Reuse DSH's canonical tool/result adapter with an OAuth-aware SDK transport. */
 export class KnowraBridge {
   state: 'connecting' | 'ready' | 'unavailable' = 'connecting'
@@ -14,13 +25,39 @@ export class KnowraBridge {
   private pendingClient?: Client
   private readonly tools = new Map<string, () => void>()
   private retry?: ReturnType<typeof setTimeout>
+  private retryAttempt = 0
+  private connectedAt?: number
   private instructions?: () => void
   private disposed = false
+  private readonly baseDelayMs: number
+  private readonly maxDelayMs: number
+  private readonly stableConnectionMs: number
+  private readonly jitterRatio: number
+  private readonly random: () => number
+  private readonly now: () => number
+  private readonly setTimer: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>
+  private readonly clearTimer: (timer: ReturnType<typeof setTimeout>) => void
 
-  constructor(private readonly ctx: Context, private readonly oauth: KnowraOAuth, private readonly url = MCP_URL) {}
+  constructor(
+    private readonly ctx: Context,
+    private readonly oauth: KnowraOAuth,
+    private readonly url = MCP_URL,
+    retryOptions: BridgeRetryOptions = {},
+  ) {
+    this.baseDelayMs = retryOptions.baseDelayMs ?? 5_000
+    this.maxDelayMs = retryOptions.maxDelayMs ?? 300_000
+    this.stableConnectionMs = retryOptions.stableConnectionMs ?? 30_000
+    this.jitterRatio = retryOptions.jitterRatio ?? 0.2
+    this.random = retryOptions.random ?? Math.random
+    this.now = retryOptions.now ?? Date.now
+    this.setTimer = retryOptions.setTimer ?? ((fn, ms) => setTimeout(fn, ms))
+    this.clearTimer = retryOptions.clearTimer ?? (timer => clearTimeout(timer))
+  }
 
-  async connect(): Promise<Client> {
+  async connect(options?: { resetBackoff?: boolean }): Promise<Client> {
     if (this.disposed) throw new Error('Knowra plugin is disabled')
+    if (options?.resetBackoff) this.retryAttempt = 0
+    this.clearRetry()
     if (this.client) return this.client
     if (this.connecting) return this.connecting
     const work = this.open()
@@ -45,7 +82,10 @@ export class KnowraBridge {
       })
       client.onclose = () => {
         if (this.client === client) {
+          const stable = this.connectedAt !== undefined && this.now() - this.connectedAt >= this.stableConnectionMs
+          if (stable) this.retryAttempt = 0
           this.client = undefined
+          this.connectedAt = undefined
           this.state = 'unavailable'
           void this.oauth.state().then(auth => {
             if (!this.disposed && auth.status === 'connected') this.scheduleRetry()
@@ -101,7 +141,9 @@ export class KnowraBridge {
         text: `MCP server knowra:\n${instructions}`, interpolate: false,
       }) : undefined
       this.client = client
+      this.connectedAt = this.now()
       this.pendingClient = undefined
+      this.clearRetry()
       this.state = 'ready'
       return client
     } catch (error) {
@@ -109,8 +151,17 @@ export class KnowraBridge {
       await client?.close().catch(() => {})
       if (error instanceof LoginRequired
         || (error instanceof SdkHttpError && error.code === SdkErrorCode.ClientHttpAuthentication)) {
+        this.clearRetry()
         this.state = 'connecting'
         throw new LoginRequired()
+      }
+      if (error instanceof ReauthorizationRequired
+        || error instanceof InsufficientScopeError
+        || (error instanceof SdkHttpError && error.code === SdkErrorCode.ClientHttpForbidden)) {
+        this.clearRetry()
+        this.oauth.markReauthRequired()
+        this.state = 'connecting'
+        throw new ReauthorizationRequired()
       }
       this.state = 'unavailable'
       this.scheduleRetry()
@@ -119,8 +170,9 @@ export class KnowraBridge {
   }
 
   async disconnect(): Promise<void> {
-    clearTimeout(this.retry)
-    this.retry = undefined
+    this.clearRetry()
+    this.retryAttempt = 0
+    this.connectedAt = undefined
     const active = this.client
     this.client = undefined
     await this.pendingClient?.close().catch(() => {})
@@ -134,18 +186,35 @@ export class KnowraBridge {
     this.state = 'connecting'
   }
 
+  private nextRetryDelayMs(): number {
+    const exp = Math.min(this.maxDelayMs, this.baseDelayMs * (2 ** Math.min(this.retryAttempt, 20)))
+    this.retryAttempt += 1
+    if (this.jitterRatio <= 0) return Math.round(exp)
+    const spread = (this.random() * 2 - 1) * this.jitterRatio
+    return Math.max(0, Math.round(exp * (1 + spread)))
+  }
+
+  private clearRetry(): void {
+    if (this.retry !== undefined) {
+      this.clearTimer(this.retry)
+      this.retry = undefined
+    }
+  }
+
   private scheduleRetry(): void {
-    if (this.disposed || this.retry) return
-    this.retry = setTimeout(() => {
+    if (this.disposed || this.retry !== undefined) return
+    const delay = this.nextRetryDelayMs()
+    this.retry = this.setTimer(() => {
       this.retry = undefined
       void this.connect().catch(() => {})
-    }, 5000)
-    this.retry.unref()
+    }, delay)
+    this.retry.unref?.()
   }
 
   async dispose(): Promise<void> {
     this.disposed = true
-    clearTimeout(this.retry)
+    this.clearRetry()
+    this.connectedAt = undefined
     await this.pendingClient?.close().catch(() => {})
     await this.client?.close()
     await this.connecting?.catch(() => {})
