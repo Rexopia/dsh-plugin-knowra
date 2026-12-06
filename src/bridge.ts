@@ -1,8 +1,10 @@
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import {
+  Client, InsufficientScopeError, SdkErrorCode, SdkHttpError, StreamableHTTPClientTransport,
+} from '@modelcontextprotocol/client'
 import type { Context } from '@deepseek-ai/cordis'
 import { createMcpToolDefinition } from '@deepseek-ai/dsh-mcp-client'
 import type {} from '@deepseek-ai/dsh-system-prompt'
-import { KnowraOAuth, LoginRequired, MCP_URL } from './oauth.ts'
+import { KnowraOAuth, LoginRequired, MCP_URL, PLUGIN_VERSION, ReauthorizationRequired } from './oauth.ts'
 
 /** Reuse DSH's canonical tool/result adapter with an OAuth-aware SDK transport. */
 export class KnowraBridge {
@@ -29,16 +31,27 @@ export class KnowraBridge {
 
   private async open(): Promise<Client> {
     this.state = 'connecting'
-    const client = new Client({ name: 'dsh-plugin-knowra', version: '0.2.5' })
-    this.pendingClient = client
-    const transport = new StreamableHTTPClientTransport(new URL(this.url), {
-      authProvider: this.oauth.transportAuth(), fetch: this.oauth.fetch,
-      onInsufficientScope: 'throw',
-    })
-    client.onclose = () => {
-      if (this.client === client) { this.client = undefined; this.state = 'unavailable'; this.scheduleRetry() }
-    }
+    let client: Client | undefined
     try {
+      if (!await this.oauth.accessToken()) {
+        this.state = 'connecting'
+        throw new LoginRequired()
+      }
+      client = new Client({ name: 'dsh-plugin-knowra', version: PLUGIN_VERSION })
+      this.pendingClient = client
+      const transport = new StreamableHTTPClientTransport(new URL(this.url), {
+        authProvider: this.oauth.transportAuth(), fetch: this.oauth.fetch,
+        onInsufficientScope: 'throw',
+      })
+      client.onclose = () => {
+        if (this.client === client) {
+          this.client = undefined
+          this.state = 'unavailable'
+          void this.oauth.state().then(auth => {
+            if (!this.disposed && auth.status === 'connected') this.scheduleRetry()
+          }).catch(() => {})
+        }
+      }
       await client.connect(transport)
       const { tools } = await client.listTools()
       const instructions = client.getInstructions()?.trim()
@@ -53,9 +66,22 @@ export class KnowraBridge {
           description: tool.description ?? '', inputSchema: tool.inputSchema, outputSchema: tool.outputSchema,
           taskRequired: tool.execution?.taskSupport === 'required',
           call: async (args, execution) => {
-            if (tool.name !== 'search_papers' && !await this.oauth.accessToken()) throw new LoginRequired()
+            if (!await this.oauth.accessToken()) throw new LoginRequired()
             const active = await this.connect()
-            return active.callTool({ name: tool.name, arguments: args }, { signal: execution.signal, timeout: 120_000, toolDefinition: tool })
+            try {
+              return await active.callTool({ name: tool.name, arguments: args }, { signal: execution.signal, timeout: 120_000, toolDefinition: tool })
+            } catch (error) {
+              if (error instanceof LoginRequired || error instanceof ReauthorizationRequired) throw error
+              if (error instanceof InsufficientScopeError
+                || (error instanceof SdkHttpError && error.code === SdkErrorCode.ClientHttpForbidden)) {
+                this.oauth.markReauthRequired()
+                throw new ReauthorizationRequired()
+              }
+              if (error instanceof SdkHttpError && error.code === SdkErrorCode.ClientHttpAuthentication) {
+                throw new LoginRequired()
+              }
+              throw error
+            }
           },
         })
       })
@@ -78,13 +104,34 @@ export class KnowraBridge {
       this.pendingClient = undefined
       this.state = 'ready'
       return client
-    } catch {
+    } catch (error) {
       this.pendingClient = undefined
-      await client.close().catch(() => {})
+      await client?.close().catch(() => {})
+      if (error instanceof LoginRequired
+        || (error instanceof SdkHttpError && error.code === SdkErrorCode.ClientHttpAuthentication)) {
+        this.state = 'connecting'
+        throw new LoginRequired()
+      }
       this.state = 'unavailable'
       this.scheduleRetry()
       throw new Error('Knowra MCP is unavailable. Try again shortly.')
     }
+  }
+
+  async disconnect(): Promise<void> {
+    clearTimeout(this.retry)
+    this.retry = undefined
+    const active = this.client
+    this.client = undefined
+    await this.pendingClient?.close().catch(() => {})
+    this.pendingClient = undefined
+    await active?.close().catch(() => {})
+    await this.connecting?.catch(() => {})
+    for (const dispose of this.tools.values()) dispose()
+    this.tools.clear()
+    this.instructions?.()
+    this.instructions = undefined
+    this.state = 'connecting'
   }
 
   private scheduleRetry(): void {
