@@ -23,7 +23,7 @@
   "description": "Connect Knowra in DeepSeek Harness to search arXiv papers, read Scout reports and public or personal digests, and manage your Research Focus.",
   "license": "MIT",
   "author": "Knowra <support@knowra.app>",
-  "homepage": "https://knowra.app/mcp",
+  "homepage": "https://knowra.app/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Rexopia/dsh-plugin-knowra.git"

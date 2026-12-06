@@ -4,7 +4,7 @@
 
 [![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/rexopia/dsh-plugin-knowra)
 
-[Knowra](https://knowra.app/mcp) for [DeepSeek Harness](https://www.deepseek.com/harness/): connect your Knowra account so your agent can search arXiv papers by topic, author or exact dates, read **Scout** reports on each paper's methods, evidence and limitations, browse public and personal **Digests**, and view or update your **Research Focus**.
+[Knowra](https://knowra.app/) for [DeepSeek Harness](https://www.deepseek.com/harness/): connect your Knowra account so your agent can search arXiv papers by topic, author or exact dates, read **Scout** reports on each paper's methods, evidence and limitations, browse public and personal **Digests**, and view or update your **Research Focus**.
 
 中文说明见[下方](#中文)。
 
@@ -80,6 +80,7 @@ For a local Web profile, install the resulting tarball with `dsh plugin --profil
 
 ## Contact
 
+- Website: [knowra.app](https://knowra.app/)
 - Email: support@knowra.app
 - X: [@knowra_app](https://x.com/knowra_app)
 - Xiaohongshu (小红书): [Knowra](https://xhslink.cn/o/3hsTWQKz9pf), ID `knowra_app`
@@ -111,4 +112,4 @@ For a local Web profile, install the resulting tarball with `dsh plugin --profil
 
 **从 0.1.x 升级**：删除以前手动加入 home／profile patch 的 `mcp-knowra` 配置。新版只使用 OAuth，不再读取 `KNOWRA_API_KEY`。不再使用的旧 key 可在 Knowra 账户页撤销。
 
-**联系我们**：support@knowra.app · X [@knowra_app](https://x.com/knowra_app) · 小红书 [Knowra](https://xhslink.cn/o/3hsTWQKz9pf)（小红书号 knowra_app） · [GitHub Issues](https://github.com/Rexopia/dsh-plugin-knowra/issues)
+**联系我们**：官网 [knowra.app](https://knowra.app/) · support@knowra.app · X [@knowra_app](https://x.com/knowra_app) · 小红书 [Knowra](https://xhslink.cn/o/3hsTWQKz9pf)（小红书号 knowra_app） · [GitHub Issues](https://github.com/Rexopia/dsh-plugin-knowra/issues)
