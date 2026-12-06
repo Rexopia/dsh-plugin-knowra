@@ -6,7 +6,7 @@ import {
   type StoredOAuthClientInformation, type StoredOAuthTokens, type AuthProvider,
 } from '@modelcontextprotocol/client'
 
-export const PLUGIN_VERSION = '0.3.0'
+export const PLUGIN_VERSION = '0.3.1'
 export const MCP_URL = 'https://mcp.knowra.app/mcp?s=dsh-plugin'
 export const RESOURCE = 'https://mcp.knowra.app/mcp'
 export const ISSUER = 'https://oauth.knowra.app'

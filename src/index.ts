@@ -1,7 +1,7 @@
 import { type Context } from '@deepseek-ai/cordis'
 import { credentialKey } from '@deepseek-ai/dsh-credentials'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
-import { KnowraOAuth, LoginRequired, RESOURCE, type Grant, type GrantStore } from './oauth.ts'
+import { KnowraOAuth, LoginRequired, ReauthorizationRequired, RESOURCE, type Grant, type GrantStore } from './oauth.ts'
 import { KnowraBridge } from './bridge.ts'
 import type { ConnectionState } from './remote.ts'
 
@@ -43,8 +43,10 @@ export class KnowraController extends TypertRemoteService {
     super(ctx, 'knowraAuth', { namespace: 'knowra' })
     this.oauth = new KnowraOAuth(credentialStore(ctx), {
       onAuthorized: () => {
-        void this.bridge.connect().catch(error => {
-          if (!(error instanceof LoginRequired)) ctx.logger.warn('Knowra MCP connection will retry.')
+        void this.bridge.connect({ resetBackoff: true }).catch(error => {
+          if (!(error instanceof LoginRequired) && !(error instanceof ReauthorizationRequired)) {
+            ctx.logger.warn('Knowra MCP connection will retry.')
+          }
         })
       },
     })
@@ -55,7 +57,9 @@ export class KnowraController extends TypertRemoteService {
     void this.oauth.state()
       .then(state => state.status === 'connected' ? this.bridge.connect() : undefined)
       .catch(error => {
-        if (!(error instanceof LoginRequired)) ctx.logger.warn('Knowra MCP connection will retry.')
+        if (!(error instanceof LoginRequired) && !(error instanceof ReauthorizationRequired)) {
+          ctx.logger.warn('Knowra MCP connection will retry.')
+        }
       })
   }
 
