@@ -3,7 +3,7 @@ import { z } from 'zod'
 
 export const authStateSchema = z.object({
   status: z.enum(['disconnected', 'authorizing', 'connected']),
-  notice: z.enum(['failed', 'expired', 'unavailable', 'revocation_failed']).nullable(),
+  notice: z.enum(['failed', 'expired', 'reauth_required', 'unavailable', 'revocation_failed']).nullable(),
   server: z.enum(['connecting', 'ready', 'unavailable']),
 })
 export type ConnectionState = z.infer<typeof authStateSchema>

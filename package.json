@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-knowra",
-  "version": "0.2.6",
+  "version": "0.3.0",
   "type": "module",
   "main": "./lib/index.js",
   "exports": {
@@ -20,7 +20,7 @@
     "prepack": "npm run build",
     "test:compat": "node scripts/test-compat.mjs"
   },
-  "description": "Search for papers in DeepSeek Harness. Connect Knowra to read Scout reports on methods, evidence, and limitations.",
+  "description": "Connect Knowra in DeepSeek Harness to search arXiv papers, read Scout reports and public or personal digests, and manage your Research Focus.",
   "license": "MIT",
   "author": "Knowra <support@knowra.app>",
   "homepage": "https://knowra.app/",
@@ -60,7 +60,8 @@
     "arxiv",
     "papers",
     "research",
-    "literature-search"
+    "literature-search",
+    "digest"
   ],
   "dependencies": {
     "@modelcontextprotocol/client": "2.4.0",

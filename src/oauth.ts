@@ -6,10 +6,12 @@ import {
   type StoredOAuthClientInformation, type StoredOAuthTokens, type AuthProvider,
 } from '@modelcontextprotocol/client'
 
+export const PLUGIN_VERSION = '0.3.0'
 export const MCP_URL = 'https://mcp.knowra.app/mcp?s=dsh-plugin'
 export const RESOURCE = 'https://mcp.knowra.app/mcp'
 export const ISSUER = 'https://oauth.knowra.app'
-export const SCOPES = 'scout:access usage:read offline_access'
+export const SCOPES = 'scout:access usage:read digest:read research_focus:read research_focus:write offline_access'
+const REQUIRED_SCOPES = SCOPES.split(' ')
 const CALLBACK_PATH = '/oauth/knowra/callback'
 
 export interface Grant {
@@ -29,7 +31,7 @@ export interface GrantStore {
   remove(): Promise<void>
 }
 
-export type AuthNotice = 'failed' | 'expired' | 'unavailable' | 'revocation_failed' | null
+export type AuthNotice = 'failed' | 'expired' | 'reauth_required' | 'unavailable' | 'revocation_failed' | null
 export interface AuthState {
   status: 'disconnected' | 'authorizing' | 'connected'
   notice: AuthNotice
@@ -51,6 +53,7 @@ export interface OAuthOptions {
   fetch?: typeof fetch
   now?: () => number
   authorizationTimeoutMs?: number
+  onAuthorized?: () => void
 }
 
 /** Only public facts leave this class. Tokens stay in the DSH credential store. */
@@ -75,7 +78,7 @@ export class KnowraOAuth {
       const url = new URL(input instanceof Request ? input.url : String(input))
       if (!origins.has(url.origin) || url.username || url.password) throw new Error('Untrusted authorization endpoint')
       const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
-      headers.set('User-Agent', 'dsh-plugin-knowra/0.2.5')
+      headers.set('User-Agent', `dsh-plugin-knowra/${PLUGIN_VERSION}`)
       const resource = new URL(this.resource)
       // Scout may generate a report during the tool request. Keep its existing
       // two-minute budget; discovery and token requests use the shorter limit.
@@ -94,10 +97,13 @@ export class KnowraOAuth {
 
   async state(): Promise<AuthState> {
     const grant = await this.store.read()
-    return {
-      status: this.attempt ? 'authorizing' : grant?.tokens ? 'connected' : 'disconnected',
-      notice: this.notice,
-    }
+    const status = this.attempt ? 'authorizing' : grant?.tokens ? 'connected' : 'disconnected'
+    const notice = this.notice ?? (status === 'connected' && !hasAllRequiredScopes(grant?.tokens?.scope) ? 'reauth_required' : null)
+    return { status, notice }
+  }
+
+  markReauthRequired(): void {
+    this.notice = 'reauth_required'
   }
 
   start(): Promise<{ authorizationUrl: string }> {
@@ -168,6 +174,7 @@ export class KnowraOAuth {
       })
       this.notice = null
       reply(res, 200, true)
+      this.options.onAuthorized?.()
     } catch {
       this.notice = 'failed'
       reply(res, 400, false)
@@ -327,11 +334,27 @@ export class KnowraOAuth {
 
 export class LoginRequired extends Error {
   constructor() {
-    super('A Knowra account is required for Scout reports and usage checks; free accounts include '
-      + '5 new Scout reports per day (resets at 00:00 UTC). OAuth sign-in is available in '
+    super('A Knowra account is required to use Knowra tools (paper search, Scout reports, digests, '
+      + 'and Research Focus); free accounts include paper search, public digests, and 5 new Scout '
+      + 'reports per day (resets at 00:00 UTC). OAuth sign-in is available in '
       + 'Plugins → Knowra → Connect Knowra (connection guide: https://knowra.app/mcp#connect).')
     this.name = 'LoginRequired'
   }
+}
+
+export class ReauthorizationRequired extends Error {
+  constructor() {
+    super('Your Knowra connection needs updated permissions for Digest and Research Focus tools. '
+      + 'Reconnect in Plugins → Knowra → Reconnect Knowra to grant the new scopes '
+      + '(connection guide: https://knowra.app/mcp#connect).')
+    this.name = 'ReauthorizationRequired'
+  }
+}
+
+function hasAllRequiredScopes(scope?: string): boolean {
+  if (!scope) return true
+  const granted = new Set(scope.trim().split(/\s+/).filter(Boolean))
+  return REQUIRED_SCOPES.every(required => granted.has(required))
 }
 
 function equal(a: string, b: string): boolean {

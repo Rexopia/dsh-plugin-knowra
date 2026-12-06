@@ -24,7 +24,7 @@ test('PKCE + dynamic registration, correct resource/scopes, write-only public st
   const url = new URL(authorizationUrl)
   assert.equal(url.searchParams.get('code_challenge_method'), 'S256')
   assert.equal(url.searchParams.get('resource'), `${server.base}/mcp`)
-  assert.equal(url.searchParams.get('scope'), 'scout:access usage:read offline_access')
+  assert.equal(url.searchParams.get('scope'), 'scout:access usage:read digest:read research_focus:read research_focus:write offline_access')
   assert.equal((await oauth.state()).status, 'authorizing')
   assert.equal((await oauth.start()).authorizationUrl, authorizationUrl)
   assert.equal((await server.authorize(authorizationUrl)).status, 200)
@@ -227,4 +227,25 @@ test('resource metadata cannot redirect authorization to an unexpected issuer', 
   assert.equal(destinations.length, 1)
   assert.equal(store.grant?.discovery, undefined)
   assert.equal(server.stats.registrations, 0)
+})
+
+test('legacy grant lacking digest/research_focus scopes flags reauth_required and clears after reconnect', async t => {
+  const server = await fixture()
+  const store = new MemoryStore()
+  let authorizedCalls = 0
+  const oauth = new KnowraOAuth(store, {
+    resource: `${server.base}/mcp`, issuer: server.base,
+    onAuthorized: () => { authorizedCalls++ },
+  })
+  t.after(async () => { oauth.dispose(); await server.close() })
+  server.setNextScope('scout:access usage:read offline_access')
+  const first = await oauth.start()
+  assert.equal((await server.authorize(first.authorizationUrl)).status, 200)
+  assert.equal(authorizedCalls, 1)
+  assert.deepEqual(await oauth.state(), { status: 'connected', notice: 'reauth_required' })
+  server.setNextScope(undefined)
+  const reconnect = await oauth.start()
+  assert.equal((await server.authorize(reconnect.authorizationUrl)).status, 200)
+  assert.equal(authorizedCalls, 2)
+  assert.deepEqual(await oauth.state(), { status: 'connected', notice: null })
 })

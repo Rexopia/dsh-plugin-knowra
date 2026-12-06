@@ -1,7 +1,7 @@
 import { type Context } from '@deepseek-ai/cordis'
 import { credentialKey } from '@deepseek-ai/dsh-credentials'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
-import { KnowraOAuth, RESOURCE, type Grant, type GrantStore } from './oauth.ts'
+import { KnowraOAuth, LoginRequired, RESOURCE, type Grant, type GrantStore } from './oauth.ts'
 import { KnowraBridge } from './bridge.ts'
 import type { ConnectionState } from './remote.ts'
 
@@ -41,11 +41,22 @@ export class KnowraController extends TypertRemoteService {
 
   constructor(ctx: Context) {
     super(ctx, 'knowraAuth', { namespace: 'knowra' })
-    this.oauth = new KnowraOAuth(credentialStore(ctx))
+    this.oauth = new KnowraOAuth(credentialStore(ctx), {
+      onAuthorized: () => {
+        void this.bridge.connect().catch(error => {
+          if (!(error instanceof LoginRequired)) ctx.logger.warn('Knowra MCP connection will retry.')
+        })
+      },
+    })
     this.bridge = new KnowraBridge(ctx, this.oauth)
     ctx.effect(() => () => { this.oauth.dispose(); return this.bridge.dispose() })
-    // Startup remains usable for anonymous search and does not launch a browser.
-    void this.bridge.connect().catch(() => { ctx.logger.warn('Knowra MCP connection will retry.') })
+    // Knowra MCP requires a Knowra account for all tools; connect at startup
+    // only when an OAuth grant is already stored, without launching a browser.
+    void this.oauth.state()
+      .then(state => state.status === 'connected' ? this.bridge.connect() : undefined)
+      .catch(error => {
+        if (!(error instanceof LoginRequired)) ctx.logger.warn('Knowra MCP connection will retry.')
+      })
   }
 
   @Remote
@@ -59,6 +70,7 @@ export class KnowraController extends TypertRemoteService {
   @Remote
   async disconnect(): Promise<ConnectionState> {
     await this.oauth.disconnect()
+    await this.bridge.disconnect()
     return this.status()
   }
 }
